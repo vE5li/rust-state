@@ -79,7 +79,7 @@ mod foobar {
                 vector: Vec::new(),
             }],
         });
-        let path = MyState::<'_, usize>::path().vector();
+        let _ = MyState::<'_, usize>::path().vector();
     }
 
     fn static_ease() {
@@ -87,7 +87,7 @@ mod foobar {
         #[state_root]
         struct MyState {
             value: &'static usize,
-        };
+        }
 
         let value_path = MyState::path().value();
 

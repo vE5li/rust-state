@@ -58,7 +58,6 @@ impl<'s, State, OptionPath, Unwrapped, const SAFE: bool> Selector<'s, State, Unw
 where
     State: 's,
     OptionPath: Path<'s, State, Option<Unwrapped>, SAFE>,
-    Unwrapped: 's,
 {
     fn select<'a>(&'a self, state: &'a State) -> Option<&'a Unwrapped>
     where
@@ -73,7 +72,6 @@ impl<'s, State, OptionPath, Unwrapped, const SAFE: bool> Path<'s, State, Unwrapp
 where
     State: 's,
     OptionPath: Path<'s, State, Option<Unwrapped>, SAFE>,
-    Unwrapped: 's,
 {
     fn follow<'a>(&self, state: &'a State) -> Option<&'a Unwrapped>
     where
@@ -98,7 +96,6 @@ pub trait OptionExt<'s, State, T, Unwrapped, const SAFE: bool>
 where
     State: 's,
     Self: Path<'s, State, Option<Unwrapped>, SAFE>,
-    Unwrapped: 's,
 {
     /// Unwrap the [`Option`] in this path, converting a `Path<State,
     /// Option<T>>` into a `Path<State, T>`.
@@ -117,6 +114,5 @@ impl<'s, State, T, Unwrapped, const SAFE: bool> OptionExt<'s, State, T, Unwrappe
 where
     State: 's,
     T: Path<'s, State, Option<Unwrapped>, SAFE>,
-    Unwrapped: 's,
 {
 }

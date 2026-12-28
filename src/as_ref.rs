@@ -60,7 +60,6 @@ where
     State: 's,
     RefPath: Path<'s, State, Inner, SAFE>,
     Inner: AsRef<Target> + 's,
-    Target: 's,
 {
     fn select<'a>(&'a self, state: &'a State) -> Option<&'a Target>
     where
@@ -75,7 +74,6 @@ where
     State: 's,
     RefPath: Path<'s, State, Inner, SAFE>,
     Inner: AsRef<Target> + AsMut<Target> + 's,
-    Target: 's,
 {
     fn follow<'a>(&self, state: &'a State) -> Option<&'a Target>
     where
@@ -97,7 +95,6 @@ where
     State: 's,
     Self: Path<'s, State, Inner, SAFE>,
     Inner: AsRef<Target> + AsMut<Target> + 's,
-    Target: 's,
 {
     fn path_as_ref(self) -> impl Path<'s, State, Target, SAFE> {
         AsRefPath {
@@ -112,6 +109,5 @@ where
     State: 's,
     T: Path<'s, State, Inner, SAFE>,
     Inner: AsRef<Target> + AsMut<Target> + 's,
-    Target: 's,
 {
 }

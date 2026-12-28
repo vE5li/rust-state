@@ -98,6 +98,7 @@ impl<'s, State, VectorPath, Item, const SAFE: bool> Selector<'s, State, Item, fa
 where
     State: 's,
     VectorPath: Path<'s, State, Vec<Item>, SAFE>,
+    // TODO: Same question here: Why is this necessary?
     Item: VecItem + 's,
 {
     fn select<'a>(&'a self, state: &'a State) -> Option<&'a Item>

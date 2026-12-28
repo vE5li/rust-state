@@ -82,6 +82,7 @@ impl<'s, State, Path, Item, const SAFE: bool> crate::Path<'s, State, Item, false
 where
     State: 's,
     Path: crate::Path<'s, State, HashMap<Item::Id, Item>, SAFE>,
+    // TODO: Why is this 's bound necessary? I'm not sure how this is getting captured
     Item: MapItem + 's,
 {
     fn follow<'a>(&self, state: &'a State) -> Option<&'a Item>
