@@ -43,53 +43,59 @@ use crate::{Path, Selector};
 
 struct ManuallyAsserted<State, AssertedPath, To> {
     path: AssertedPath,
-    _marker: PhantomData<(State, To)>,
+    _marker: PhantomData<(fn() -> State, fn() -> To)>,
 }
 
 impl<State, AssertedPath, To> Clone for ManuallyAsserted<State, AssertedPath, To>
 where
-    AssertedPath: Path<State, To, false>,
+    AssertedPath: Copy,
 {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<State, AssertedPath, To> Copy for ManuallyAsserted<State, AssertedPath, To> where AssertedPath: Path<State, To, false> {}
+impl<State, AssertedPath, To> Copy for ManuallyAsserted<State, AssertedPath, To> where AssertedPath: Copy {}
 
-impl<State, AssertedPath, To> Selector<State, To> for ManuallyAsserted<State, AssertedPath, To>
+impl<'s, State, AssertedPath, To> Selector<'s, State, To> for ManuallyAsserted<State, AssertedPath, To>
 where
-    State: 'static,
-    AssertedPath: Path<State, To, false>,
-    To: 'static,
+    State: 's,
+    AssertedPath: Path<'s, State, To, false>,
 {
-    fn select<'a>(&'a self, state: &'a State) -> Option<&'a To> {
+    fn select<'a>(&'a self, state: &'a State) -> Option<&'a To>
+    where
+        's: 'a,
+    {
         self.path.select(state)
     }
 }
 
-impl<State, AssertedPath, To> Path<State, To> for ManuallyAsserted<State, AssertedPath, To>
+impl<'s, State, AssertedPath, To> Path<'s, State, To> for ManuallyAsserted<State, AssertedPath, To>
 where
-    State: 'static,
-    AssertedPath: Path<State, To, false>,
-    To: 'static,
+    State: 's,
+    AssertedPath: Path<'s, State, To, false>,
 {
-    fn follow<'a>(&self, state: &'a State) -> Option<&'a To> {
+    fn follow<'a>(&self, state: &'a State) -> Option<&'a To>
+    where
+        's: 'a,
+    {
         self.path.follow(state)
     }
 
-    fn follow_mut<'a>(&self, state: &'a mut State) -> Option<&'a mut To> {
+    fn follow_mut<'a>(&self, state: &'a mut State) -> Option<&'a mut To>
+    where
+        's: 'a,
+    {
         self.path.follow_mut(state)
     }
 }
 
-pub trait ManuallyAssertExt<State, To>
+pub trait ManuallyAssertExt<'s, State, To>
 where
-    State: 'static,
-    Self: Path<State, To, false>,
-    To: 'static,
+    State: 's,
+    Self: Path<'s, State, To, false>,
 {
-    fn manually_asserted(self) -> impl Path<State, To> {
+    fn manually_asserted(self) -> impl Path<'s, State, To> {
         ManuallyAsserted {
             path: self,
             _marker: PhantomData,
@@ -98,10 +104,9 @@ where
 }
 
 // Blanket implementation.
-impl<State, To, T> ManuallyAssertExt<State, To> for T
+impl<'s, State, To, T> ManuallyAssertExt<'s, State, To> for T
 where
-    State: 'static,
-    T: Path<State, To, false>,
-    To: 'static,
+    State: 's,
+    T: Path<'s, State, To, false>,
 {
 }

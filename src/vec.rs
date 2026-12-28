@@ -74,12 +74,12 @@ where
 {
     vector_path: VectorPath,
     id: Item::Id,
-    _marker: PhantomData<State>,
+    _marker: PhantomData<fn() -> State>,
 }
 
 impl<State, VectorPath, Item, const SAFE: bool> Clone for VecLookup<State, VectorPath, Item, SAFE>
 where
-    VectorPath: Path<State, Vec<Item>, SAFE>,
+    VectorPath: Copy,
     Item: VecItem,
 {
     fn clone(&self) -> Self {
@@ -89,44 +89,51 @@ where
 
 impl<State, VectorPath, Item, const SAFE: bool> Copy for VecLookup<State, VectorPath, Item, SAFE>
 where
-    VectorPath: Path<State, Vec<Item>, SAFE>,
+    VectorPath: Copy,
     Item: VecItem,
 {
 }
 
-impl<State, VectorPath, Item, const SAFE: bool> Selector<State, Item, false> for VecLookup<State, VectorPath, Item, SAFE>
+impl<'s, State, VectorPath, Item, const SAFE: bool> Selector<'s, State, Item, false> for VecLookup<State, VectorPath, Item, SAFE>
 where
-    State: 'static,
-    VectorPath: Path<State, Vec<Item>, SAFE>,
-    Item: VecItem + 'static,
+    State: 's,
+    VectorPath: Path<'s, State, Vec<Item>, SAFE>,
+    Item: VecItem + 's,
 {
-    fn select<'a>(&'a self, state: &'a State) -> Option<&'a Item> {
+    fn select<'a>(&'a self, state: &'a State) -> Option<&'a Item>
+    where
+        's: 'a,
+    {
         self.vector_path.follow(state)?.iter().find(|e| e.get_id() == self.id)
     }
 }
 
-impl<State, VectorPath, Item, const SAFE: bool> Path<State, Item, false> for VecLookup<State, VectorPath, Item, SAFE>
+impl<'s, State, VectorPath, Item, const SAFE: bool> Path<'s, State, Item, false> for VecLookup<State, VectorPath, Item, SAFE>
 where
-    State: 'static,
-    VectorPath: Path<State, Vec<Item>, SAFE>,
-    Item: VecItem + 'static,
+    State: 's,
+    VectorPath: Path<'s, State, Vec<Item>, SAFE>,
+    Item: VecItem + 's,
 {
-    fn follow<'a>(&self, state: &'a State) -> Option<&'a Item> {
+    fn follow<'a>(&self, state: &'a State) -> Option<&'a Item>
+    where
+        's: 'a,
+    {
         self.vector_path.follow(state)?.iter().find(|e| e.get_id() == self.id)
     }
 
-    fn follow_mut<'a>(&self, state: &'a mut State) -> Option<&'a mut Item> {
+    fn follow_mut<'a>(&self, state: &'a mut State) -> Option<&'a mut Item>
+    where
+        's: 'a,
+    {
         self.vector_path.follow_mut(state)?.iter_mut().find(|e| e.get_id() == self.id)
     }
 }
 
-pub trait VecLookupExt<State, T, Item, const SAFE: bool>
+pub trait VecLookupExt<'s, State: 's, T, Item: VecItem + 's, const SAFE: bool>
 where
-    State: 'static,
-    Self: Path<State, Vec<Item>, SAFE>,
-    Item: VecItem + 'static,
+    Self: Path<'s, State, Vec<Item>, SAFE>,
 {
-    fn lookup(self, id: Item::Id) -> impl Path<State, Item, false> {
+    fn lookup(self, id: Item::Id) -> impl Path<'s, State, Item, false> {
         VecLookup {
             vector_path: self,
             id,
@@ -135,11 +142,8 @@ where
     }
 }
 
-impl<State, T, Item, const SAFE: bool> VecLookupExt<State, T, Item, SAFE> for T
-where
-    State: 'static,
-    T: Path<State, Vec<Item>, SAFE>,
-    Item: VecItem + 'static,
+impl<'s, State: 's, T, Item: VecItem + 's, const SAFE: bool> VecLookupExt<'s, State, T, Item, SAFE> for T where
+    T: Path<'s, State, Vec<Item>, SAFE>
 {
 }
 
@@ -156,51 +160,55 @@ struct VecIndex<State, VectorPath, Item, const SAFE: bool> {
 
 impl<State, VectorPath, Item, const SAFE: bool> Clone for VecIndex<State, VectorPath, Item, SAFE>
 where
-    VectorPath: Path<State, Vec<Item>, SAFE>,
+    VectorPath: Copy,
 {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<State, VectorPath, Item, const SAFE: bool> Copy for VecIndex<State, VectorPath, Item, SAFE> where
-    VectorPath: Path<State, Vec<Item>, SAFE>
-{
-}
+impl<State, VectorPath, Item, const SAFE: bool> Copy for VecIndex<State, VectorPath, Item, SAFE> where VectorPath: Copy {}
 
-impl<State, VectorPath, Item, const SAFE: bool> Selector<State, Item, false> for VecIndex<State, VectorPath, Item, SAFE>
+impl<'s, State, VectorPath, Item, const SAFE: bool> Selector<'s, State, Item, false> for VecIndex<State, VectorPath, Item, SAFE>
 where
-    State: 'static,
-    VectorPath: Path<State, Vec<Item>, SAFE>,
-    Item: 'static,
+    State: 's,
+    VectorPath: Path<'s, State, Vec<Item>, SAFE>,
+    Item: 's,
 {
-    fn select<'a>(&'a self, state: &'a State) -> Option<&'a Item> {
+    fn select<'a>(&'a self, state: &'a State) -> Option<&'a Item>
+    where
+        's: 'a,
+    {
         self.follow(state)
     }
 }
 
-impl<State, VectorPath, Item, const SAFE: bool> Path<State, Item, false> for VecIndex<State, VectorPath, Item, SAFE>
+impl<'s, State, VectorPath, Item, const SAFE: bool> Path<'s, State, Item, false> for VecIndex<State, VectorPath, Item, SAFE>
 where
-    State: 'static,
-    VectorPath: Path<State, Vec<Item>, SAFE>,
-    Item: 'static,
+    State: 's,
+    VectorPath: Path<'s, State, Vec<Item>, SAFE>,
+    Item: 's,
 {
-    fn follow<'a>(&self, state: &'a State) -> Option<&'a Item> {
+    fn follow<'a>(&self, state: &'a State) -> Option<&'a Item>
+    where
+        's: 'a,
+    {
         self.vector_path.follow(state)?.get(self.index)
     }
 
-    fn follow_mut<'a>(&self, state: &'a mut State) -> Option<&'a mut Item> {
+    fn follow_mut<'a>(&self, state: &'a mut State) -> Option<&'a mut Item>
+    where
+        's: 'a,
+    {
         self.vector_path.follow_mut(state)?.get_mut(self.index)
     }
 }
 
-pub trait VecIndexExt<State, T, Item, const SAFE: bool>
+pub trait VecIndexExt<'s, State: 's, T, Item: 's, const SAFE: bool>
 where
-    State: 'static,
-    Self: Path<State, Vec<Item>, SAFE>,
-    Item: 'static,
+    Self: Path<'s, State, Vec<Item>, SAFE>,
 {
-    fn index(self, index: usize) -> impl Path<State, Item, false> {
+    fn index(self, index: usize) -> impl Path<'s, State, Item, false> {
         VecIndex {
             vector_path: self,
             index,
@@ -209,10 +217,4 @@ where
     }
 }
 
-impl<State, T, Item, const SAFE: bool> VecIndexExt<State, T, Item, SAFE> for T
-where
-    State: 'static,
-    T: Path<State, Vec<Item>, SAFE>,
-    Item: 'static,
-{
-}
+impl<'s, State: 's, T, Item: 's, const SAFE: bool> VecIndexExt<'s, State, T, Item, SAFE> for T where T: Path<'s, State, Vec<Item>, SAFE> {}

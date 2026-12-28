@@ -44,41 +44,48 @@ struct OptionUnwrapped<State, OptionPath, Unwrapped, const SAFE: bool> {
 
 impl<State, OptionPath, Unwrapped, const SAFE: bool> Clone for OptionUnwrapped<State, OptionPath, Unwrapped, SAFE>
 where
-    OptionPath: Path<State, Option<Unwrapped>, SAFE>,
+    OptionPath: Copy,
 {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<State, OptionPath, Unwrapped, const SAFE: bool> Copy for OptionUnwrapped<State, OptionPath, Unwrapped, SAFE> where
-    OptionPath: Path<State, Option<Unwrapped>, SAFE>
-{
-}
+impl<State, OptionPath, Unwrapped, const SAFE: bool> Copy for OptionUnwrapped<State, OptionPath, Unwrapped, SAFE> where OptionPath: Copy {}
 
-impl<State, OptionPath, Unwrapped, const SAFE: bool> Selector<State, Unwrapped, false>
+impl<'s, State, OptionPath, Unwrapped, const SAFE: bool> Selector<'s, State, Unwrapped, false>
     for OptionUnwrapped<State, OptionPath, Unwrapped, SAFE>
 where
-    State: 'static,
-    OptionPath: Path<State, Option<Unwrapped>, SAFE>,
-    Unwrapped: 'static,
+    State: 's,
+    OptionPath: Path<'s, State, Option<Unwrapped>, SAFE>,
+    Unwrapped: 's,
 {
-    fn select<'a>(&'a self, state: &'a State) -> Option<&'a Unwrapped> {
+    fn select<'a>(&'a self, state: &'a State) -> Option<&'a Unwrapped>
+    where
+        's: 'a,
+    {
         self.option_path.follow(state).and_then(Option::as_ref)
     }
 }
 
-impl<State, OptionPath, Unwrapped, const SAFE: bool> Path<State, Unwrapped, false> for OptionUnwrapped<State, OptionPath, Unwrapped, SAFE>
+impl<'s, State, OptionPath, Unwrapped, const SAFE: bool> Path<'s, State, Unwrapped, false>
+    for OptionUnwrapped<State, OptionPath, Unwrapped, SAFE>
 where
-    State: 'static,
-    OptionPath: Path<State, Option<Unwrapped>, SAFE>,
-    Unwrapped: 'static,
+    State: 's,
+    OptionPath: Path<'s, State, Option<Unwrapped>, SAFE>,
+    Unwrapped: 's,
 {
-    fn follow<'a>(&self, state: &'a State) -> Option<&'a Unwrapped> {
+    fn follow<'a>(&self, state: &'a State) -> Option<&'a Unwrapped>
+    where
+        's: 'a,
+    {
         self.option_path.follow(state).and_then(Option::as_ref)
     }
 
-    fn follow_mut<'a>(&self, state: &'a mut State) -> Option<&'a mut Unwrapped> {
+    fn follow_mut<'a>(&self, state: &'a mut State) -> Option<&'a mut Unwrapped>
+    where
+        's: 'a,
+    {
         self.option_path.follow_mut(state).and_then(Option::as_mut)
     }
 }
@@ -87,18 +94,18 @@ where
 ///
 /// Converts a `Path<State, Option<T>>` into a `Path<State, T>`, returning
 /// `None` if the inner value is `None`.
-pub trait OptionExt<State, T, Unwrapped, const SAFE: bool>
+pub trait OptionExt<'s, State, T, Unwrapped, const SAFE: bool>
 where
-    State: 'static,
-    Self: Path<State, Option<Unwrapped>, SAFE>,
-    Unwrapped: 'static,
+    State: 's,
+    Self: Path<'s, State, Option<Unwrapped>, SAFE>,
+    Unwrapped: 's,
 {
     /// Unwrap the [`Option`] in this path, converting a `Path<State,
     /// Option<T>>` into a `Path<State, T>`.
     ///
     /// This path is *not* safe. It may return `None` at runtime if the
     /// underlying [`Option`] is `None`.
-    fn unwrapped(self) -> impl Path<State, Unwrapped, false> {
+    fn unwrapped(self) -> impl Path<'s, State, Unwrapped, false> {
         OptionUnwrapped {
             option_path: self,
             _marker: PhantomData,
@@ -106,10 +113,10 @@ where
     }
 }
 
-impl<State, T, Unwrapped, const SAFE: bool> OptionExt<State, T, Unwrapped, SAFE> for T
+impl<'s, State, T, Unwrapped, const SAFE: bool> OptionExt<'s, State, T, Unwrapped, SAFE> for T
 where
-    State: 'static,
-    T: Path<State, Option<Unwrapped>, SAFE>,
-    Unwrapped: 'static,
+    State: 's,
+    T: Path<'s, State, Option<Unwrapped>, SAFE>,
+    Unwrapped: 's,
 {
 }

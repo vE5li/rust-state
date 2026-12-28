@@ -27,7 +27,7 @@ impl UpdateError {
     }
 }
 
-type StateChange<State> = Box<dyn FnOnce(&mut State) -> Result<(), UpdateError>>;
+type StateChange<'a, State> = Box<dyn FnOnce(&mut State) -> Result<(), UpdateError> + 'a>;
 
 /// A wrapper around the root state. Can be read and mutated using
 /// [`Path`](crate::Path)s.
@@ -35,12 +35,12 @@ type StateChange<State> = Box<dyn FnOnce(&mut State) -> Result<(), UpdateError>>
 /// The `State` wrapper allows you to work on data in the state and even keep
 /// immutable references to it while simultaneously queuing state
 /// changes on that same data.
-pub struct State<Inner> {
+pub struct State<'a, Inner: 'a> {
     state: Inner,
-    state_changes: UnsafeCell<Vec<StateChange<Inner>>>,
+    state_changes: UnsafeCell<Vec<StateChange<'a, Inner>>>,
 }
 
-impl<Inner: StateMarker> State<Inner> {
+impl<'a, Inner: StateMarker + 'a> State<'a, Inner> {
     /// Create a new state for a root state.
     ///
     /// A state can only be created for the root state.
@@ -56,6 +56,19 @@ impl<Inner: StateMarker> State<Inner> {
     /// struct MyState;
     ///
     /// let _ = State::new(MyState);
+    /// ```
+    ///
+    /// The state root can also be generic and have lifetimes.
+    ///
+    /// ```
+    /// #![feature(auto_traits, negative_impls)]
+    /// use rust_state::{State, RustState};
+    ///
+    /// #[derive(RustState)]
+    /// #[state_root]
+    /// struct MyState<'lifetime, T: 'lifetime>(&'lifetime T);
+    ///
+    /// let _ = State::new(MyState(&0_usize));
     /// ```
     ///
     /// Trying to create a state for anything other than the root of the state
@@ -78,8 +91,8 @@ impl<Inner: StateMarker> State<Inner> {
     }
 }
 
-impl<Inner> State<Inner> {
-    fn push_change(&self, state_change: StateChange<Inner>) {
+impl<'a, Inner: 'a> State<'a, Inner> {
+    fn push_change(&self, state_change: StateChange<'a, Inner>) {
         let state_changes = unsafe { &mut *self.state_changes.get() };
         state_changes.push(state_change);
     }
@@ -107,11 +120,14 @@ impl<Inner> State<Inner> {
     /// ```
     pub fn update_value<Path, Value, const SAFE: bool>(&self, path: Path, value: Value)
     where
-        Path: crate::Path<Inner, Value, SAFE>,
-        Value: 'static,
+        Path: crate::Path<'a, Inner, Value, SAFE> + 'a,
+        Value: 'a,
     {
         self.push_change(Box::new(move |state: &mut Inner| match path.follow_mut(state) {
-            Some(reference) => Ok(*reference = value),
+            Some(reference) => {
+                *reference = value;
+                Ok(())
+            }
             None => Err(UpdateError::with_path::<Path>()),
         }));
     }
@@ -139,11 +155,15 @@ impl<Inner> State<Inner> {
     /// ```
     pub fn update_value_with<Path, Value, F, const SAFE: bool>(&self, path: Path, closure: F)
     where
-        Path: crate::Path<Inner, Value, SAFE>,
-        F: Fn(&mut Value) + 'static,
+        Path: crate::Path<'a, Inner, Value, SAFE> + 'a,
+        Value: 'a,
+        F: Fn(&mut Value) + 'a,
     {
         self.push_change(Box::new(move |state: &mut Inner| match path.follow_mut(state) {
-            Some(reference) => Ok(closure(reference)),
+            Some(reference) => {
+                closure(reference);
+                Ok(())
+            }
             None => Err(UpdateError::with_path::<Path>()),
         }));
     }
@@ -183,11 +203,14 @@ impl<Inner> State<Inner> {
     /// ```
     pub fn vec_push<Path, Value, const SAFE: bool>(&self, path: Path, value: Value)
     where
-        Path: crate::Path<Inner, Vec<Value>, SAFE>,
-        Value: 'static,
+        Path: crate::Path<'a, Inner, Vec<Value>, SAFE> + 'a,
+        Value: 'a,
     {
         self.push_change(Box::new(move |state: &mut Inner| match path.follow_mut(state) {
-            Some(reference) => Ok(reference.push(value)),
+            Some(reference) => {
+                reference.push(value);
+                Ok(())
+            }
             None => Err(UpdateError::with_path::<Path>()),
         }));
     }
@@ -227,11 +250,14 @@ impl<Inner> State<Inner> {
     /// ```
     pub fn vec_remove<Path, Value, const SAFE: bool>(&self, path: Path, id: Value::Id)
     where
-        Path: crate::Path<Inner, Vec<Value>, SAFE>,
-        Value: VecItem + 'static,
+        Path: crate::Path<'a, Inner, Vec<Value>, SAFE> + 'a,
+        Value: VecItem + 'a,
     {
         self.push_change(Box::new(move |state: &mut Inner| match path.follow_mut(state) {
-            Some(reference) => Ok(reference.retain(|item| item.get_id() != id)),
+            Some(reference) => {
+                reference.retain(|item| item.get_id() != id);
+                Ok(())
+            }
             None => Err(UpdateError::with_path::<Path>()),
         }));
     }
@@ -266,8 +292,8 @@ impl<Inner> State<Inner> {
     /// ```
     pub fn map_insert<Path, Value, const SAFE: bool>(&self, path: Path, id: Value::Id, value: Value)
     where
-        Path: crate::Path<Inner, HashMap<Value::Id, Value>, SAFE>,
-        Value: MapItem + 'static,
+        Path: crate::Path<'a, Inner, HashMap<Value::Id, Value>, SAFE> + 'a,
+        Value: MapItem + 'a,
     {
         self.push_change(Box::new(move |state: &mut Inner| match path.follow_mut(state) {
             Some(reference) => {
@@ -309,8 +335,8 @@ impl<Inner> State<Inner> {
     /// ```
     pub fn map_insert_default<Path, Value, const SAFE: bool>(&self, path: Path, id: Value::Id)
     where
-        Path: crate::Path<Inner, HashMap<Value::Id, Value>, SAFE>,
-        Value: MapItem + Default + 'static,
+        Path: crate::Path<'a, Inner, HashMap<Value::Id, Value>, SAFE> + 'a,
+        Value: MapItem + Default + 'a,
     {
         self.push_change(Box::new(move |state: &mut Inner| match path.follow_mut(state) {
             Some(reference) => {
@@ -353,8 +379,8 @@ impl<Inner> State<Inner> {
     /// ```
     pub fn map_remove<Path, Value, const SAFE: bool>(&self, path: Path, id: Value::Id)
     where
-        Path: crate::Path<Inner, HashMap<Value::Id, Value>, SAFE>,
-        Value: MapItem + 'static,
+        Path: crate::Path<'a, Inner, HashMap<Value::Id, Value>, SAFE> + 'a,
+        Value: MapItem + 'a,
     {
         self.push_change(Box::new(move |state: &mut Inner| match path.follow_mut(state) {
             Some(reference) => {
@@ -412,10 +438,10 @@ impl<Inner> State<Inner> {
     /// value. This might happen if
     /// [`ManuallyAssertExt`](crate::ManuallyAssertExt) is used incorrectly
     /// or the [`Selector`](crate::Selector) trait is implemented incorrectly.
-    pub fn get<'a, Selector, Output>(&'a self, selector: &'a Selector) -> &'a Output
+    pub fn get<'b, Selector, Output>(&'b self, selector: &'b Selector) -> &'b Output
     where
-        Selector: crate::Selector<Inner, Output>,
-        Output: ?Sized,
+        Selector: crate::Selector<'a, Inner, Output>,
+        'a: 'b,
     {
         selector.select(&self.state).unwrap()
     }
@@ -428,10 +454,10 @@ impl<Inner> State<Inner> {
     ///
     /// For a version of this function that accepts any selector see
     /// [`try_get_any`](Self::try_get_any).
-    pub fn try_get<'a, Selector, Output>(&'a self, selector: &'a Selector) -> Option<&'a Output>
+    pub fn try_get<'b, Selector, Output>(&'b self, selector: &'b Selector) -> Option<&'b Output>
     where
-        Selector: crate::Selector<Inner, Output, false>,
-        Output: ?Sized,
+        Selector: crate::Selector<'a, Inner, Output, false>,
+        'a: 'b,
     {
         selector.select(&self.state)
     }
@@ -443,10 +469,10 @@ impl<Inner> State<Inner> {
     ///
     /// Please use [`get`](Self::get) and [`try_get`](Self::try_get)
     /// otherwise.
-    pub fn try_get_any<Selector, Output, const SAFE: bool>(&self, selector: Selector) -> Option<&'_ Output>
+    pub fn try_get_any<'b, Selector, Output, const SAFE: bool>(&'b self, selector: &'b Selector) -> Option<&'b Output>
     where
-        Selector: crate::Path<Inner, Output, SAFE>,
-        Output: ?Sized,
+        Selector: crate::Path<'a, Inner, Output, SAFE>,
+        'a: 'b,
     {
         selector.follow(&self.state)
     }
@@ -459,10 +485,10 @@ impl<Inner> State<Inner> {
     /// value. This might happen if
     /// [`ManuallyAssertExt`](crate::ManuallyAssertExt) is used incorrectly
     /// or the [`Path`](crate::Path) trait is implemented incorrectly.
-    pub fn follow<Path, Output>(&self, path: Path) -> &Output
+    pub fn follow<'b, Path, Output>(&'b self, path: Path) -> &'b Output
     where
-        Path: crate::Path<Inner, Output>,
-        Output: ?Sized,
+        Path: crate::Path<'a, Inner, Output>,
+        'a: 'b,
     {
         path.follow(&self.state).unwrap()
     }
@@ -475,10 +501,10 @@ impl<Inner> State<Inner> {
     ///
     /// For a version of this function that accepts any path see
     /// [`try_follow_any`](Self::try_follow_any).
-    pub fn try_follow<Path, Output>(&self, path: Path) -> Option<&Output>
+    pub fn try_follow<'b, Path, Output>(&'b self, path: Path) -> Option<&'b Output>
     where
-        Path: crate::Path<Inner, Output, false>,
-        Output: ?Sized,
+        Path: crate::Path<'a, Inner, Output, false>,
+        'a: 'b,
     {
         path.follow(&self.state)
     }
@@ -490,10 +516,10 @@ impl<Inner> State<Inner> {
     ///
     /// Please use [`follow`](Self::follow) and [`try_follow`](Self::try_follow)
     /// otherwise.
-    pub fn try_follow_any<Path, Output, const SAFE: bool>(&self, path: Path) -> Option<&Output>
+    pub fn try_follow_any<'b, Path, Output, const SAFE: bool>(&'b self, path: Path) -> Option<&'b Output>
     where
-        Path: crate::Path<Inner, Output, SAFE>,
-        Output: ?Sized,
+        Path: crate::Path<'a, Inner, Output, SAFE>,
+        'a: 'b,
     {
         path.follow(&self.state)
     }
@@ -506,10 +532,10 @@ impl<Inner> State<Inner> {
     /// value. This might happen if
     /// [`ManuallyAssertExt`](crate::ManuallyAssertExt) is used incorrectly
     /// or the [`Path`](crate::Path) trait is implemented incorrectly.
-    pub fn follow_mut<Path, Output>(&mut self, path: Path) -> &mut Output
+    pub fn follow_mut<'b, Path, Output>(&'b mut self, path: Path) -> &'b mut Output
     where
-        Path: crate::Path<Inner, Output>,
-        Output: ?Sized,
+        Path: crate::Path<'a, Inner, Output>,
+        'a: 'b,
     {
         path.follow_mut(&mut self.state).unwrap()
     }
@@ -522,10 +548,10 @@ impl<Inner> State<Inner> {
     ///
     /// For a version of this function that accepts any path see
     /// [`try_follow_any_mut`](Self::try_follow_any_mut).
-    pub fn try_follow_mut<Path, Output>(&mut self, path: Path) -> Option<&mut Output>
+    pub fn try_follow_mut<'b, Path, Output>(&'b mut self, path: Path) -> Option<&'b mut Output>
     where
-        Path: crate::Path<Inner, Output, false>,
-        Output: ?Sized,
+        Path: crate::Path<'a, Inner, Output, false>,
+        'a: 'b,
     {
         path.follow_mut(&mut self.state)
     }
@@ -537,10 +563,10 @@ impl<Inner> State<Inner> {
     ///
     /// Please use [`follow`](Self::follow_mut) and
     /// [`try_follow`](Self::try_follow_mut) otherwise.
-    pub fn try_follow_any_mut<Path, Output, const SAFE: bool>(&mut self, path: Path) -> Option<&mut Output>
+    pub fn try_follow_any_mut<'b, Path, Output, const SAFE: bool>(&'b mut self, path: Path) -> Option<&'b mut Output>
     where
-        Path: crate::Path<Inner, Output, SAFE>,
-        Output: ?Sized,
+        Path: crate::Path<'a, Inner, Output, SAFE>,
+        'a: 'b
     {
         path.follow_mut(&mut self.state)
     }

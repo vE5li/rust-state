@@ -45,54 +45,61 @@ struct AsRefPath<State, RefPath, Inner, Target, const SAFE: bool> {
 
 impl<State, RefPath, Inner, Target, const SAFE: bool> Clone for AsRefPath<State, RefPath, Inner, Target, SAFE>
 where
-    RefPath: Path<State, Inner, SAFE>,
+    RefPath: Copy,
 {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<State, RefPath, Inner, Target, const SAFE: bool> Copy for AsRefPath<State, RefPath, Inner, Target, SAFE> where
-    RefPath: Path<State, Inner, SAFE>
-{
-}
+impl<State, RefPath, Inner, Target, const SAFE: bool> Copy for AsRefPath<State, RefPath, Inner, Target, SAFE> where RefPath: Copy {}
 
-impl<State, RefPath, Inner, Target, const SAFE: bool> Selector<State, Target, SAFE> for AsRefPath<State, RefPath, Inner, Target, SAFE>
+impl<'s, State, RefPath, Inner, Target, const SAFE: bool> Selector<'s, State, Target, SAFE>
+    for AsRefPath<State, RefPath, Inner, Target, SAFE>
 where
-    State: 'static,
-    RefPath: Path<State, Inner, SAFE>,
-    Inner: AsRef<Target> + 'static,
-    Target: 'static,
+    State: 's,
+    RefPath: Path<'s, State, Inner, SAFE>,
+    Inner: AsRef<Target> + 's,
+    Target: 's,
 {
-    fn select<'a>(&'a self, state: &'a State) -> Option<&'a Target> {
+    fn select<'a>(&'a self, state: &'a State) -> Option<&'a Target>
+    where
+        's: 'a,
+    {
         self.ref_path.follow(state).map(|inner| inner.as_ref())
     }
 }
 
-impl<State, RefPath, Inner, Target, const SAFE: bool> Path<State, Target, SAFE> for AsRefPath<State, RefPath, Inner, Target, SAFE>
+impl<'s, State, RefPath, Inner, Target, const SAFE: bool> Path<'s, State, Target, SAFE> for AsRefPath<State, RefPath, Inner, Target, SAFE>
 where
-    State: 'static,
-    RefPath: Path<State, Inner, SAFE>,
-    Inner: AsRef<Target> + AsMut<Target> + 'static,
-    Target: 'static,
+    State: 's,
+    RefPath: Path<'s, State, Inner, SAFE>,
+    Inner: AsRef<Target> + AsMut<Target> + 's,
+    Target: 's,
 {
-    fn follow<'a>(&self, state: &'a State) -> Option<&'a Target> {
+    fn follow<'a>(&self, state: &'a State) -> Option<&'a Target>
+    where
+        's: 'a,
+    {
         self.ref_path.follow(state).map(|inner| inner.as_ref())
     }
 
-    fn follow_mut<'a>(&self, state: &'a mut State) -> Option<&'a mut Target> {
+    fn follow_mut<'a>(&self, state: &'a mut State) -> Option<&'a mut Target>
+    where
+        's: 'a,
+    {
         self.ref_path.follow_mut(state).map(|inner| inner.as_mut())
     }
 }
 
-pub trait AsRefExt<State, Inner, Target, const SAFE: bool>
+pub trait AsRefExt<'s, State, Inner, Target, const SAFE: bool>
 where
-    State: 'static,
-    Self: Path<State, Inner, SAFE>,
-    Inner: AsRef<Target> + AsMut<Target> + 'static,
-    Target: 'static,
+    State: 's,
+    Self: Path<'s, State, Inner, SAFE>,
+    Inner: AsRef<Target> + AsMut<Target> + 's,
+    Target: 's,
 {
-    fn path_as_ref(self) -> impl Path<State, Target, SAFE> {
+    fn path_as_ref(self) -> impl Path<'s, State, Target, SAFE> {
         AsRefPath {
             ref_path: self,
             _marker: PhantomData,
@@ -100,11 +107,11 @@ where
     }
 }
 
-impl<State, T, Inner, Target, const SAFE: bool> AsRefExt<State, Inner, Target, SAFE> for T
+impl<'s, State, T, Inner, Target, const SAFE: bool> AsRefExt<'s, State, Inner, Target, SAFE> for T
 where
-    State: 'static,
-    T: Path<State, Inner, SAFE>,
-    Inner: AsRef<Target> + AsMut<Target> + 'static,
-    Target: 'static,
+    State: 's,
+    T: Path<'s, State, Inner, SAFE>,
+    Inner: AsRef<Target> + AsMut<Target> + 's,
+    Target: 's,
 {
 }

@@ -49,7 +49,7 @@ where
 
 impl<State, Path, Item, const SAFE: bool> Clone for MapLookup<State, Path, Item, SAFE>
 where
-    Path: crate::Path<State, HashMap<Item::Id, Item>, SAFE>,
+    Path: Copy,
     Item: MapItem,
 {
     fn clone(&self) -> Self {
@@ -59,44 +59,53 @@ where
 
 impl<State, Path, Item, const SAFE: bool> Copy for MapLookup<State, Path, Item, SAFE>
 where
-    Path: crate::Path<State, HashMap<Item::Id, Item>, SAFE>,
+    Path: Copy,
     Item: MapItem,
 {
 }
 
-impl<State, Path, Item, const SAFE: bool> Selector<State, Item, false> for MapLookup<State, Path, Item, SAFE>
+impl<'s, State, Path, Item, const SAFE: bool> Selector<'s, State, Item, false> for MapLookup<State, Path, Item, SAFE>
 where
-    State: 'static,
-    Path: crate::Path<State, HashMap<Item::Id, Item>, SAFE>,
-    Item: MapItem + 'static,
+    State: 's,
+    Path: crate::Path<'s, State, HashMap<Item::Id, Item>, SAFE>,
+    Item: MapItem + 's,
 {
-    fn select<'a>(&'a self, state: &'a State) -> Option<&'a Item> {
+    fn select<'a>(&'a self, state: &'a State) -> Option<&'a Item>
+    where
+        's: 'a,
+    {
         self.path.follow(state)?.get(&self.id)
     }
 }
 
-impl<State, Path, Item, const SAFE: bool> crate::Path<State, Item, false> for MapLookup<State, Path, Item, SAFE>
+impl<'s, State, Path, Item, const SAFE: bool> crate::Path<'s, State, Item, false> for MapLookup<State, Path, Item, SAFE>
 where
-    State: 'static,
-    Path: crate::Path<State, HashMap<Item::Id, Item>, SAFE>,
-    Item: MapItem + 'static,
+    State: 's,
+    Path: crate::Path<'s, State, HashMap<Item::Id, Item>, SAFE>,
+    Item: MapItem + 's,
 {
-    fn follow<'a>(&self, state: &'a State) -> Option<&'a Item> {
+    fn follow<'a>(&self, state: &'a State) -> Option<&'a Item>
+    where
+        's: 'a,
+    {
         self.path.follow(state)?.get(&self.id)
     }
 
-    fn follow_mut<'a>(&self, state: &'a mut State) -> Option<&'a mut Item> {
+    fn follow_mut<'a>(&self, state: &'a mut State) -> Option<&'a mut Item>
+    where
+        's: 'a,
+    {
         self.path.follow_mut(state)?.get_mut(&self.id)
     }
 }
 
-pub trait MapLookupExt<State, T, Item, const SAFE: bool>
+pub trait MapLookupExt<'s, State, T, Item, const SAFE: bool>
 where
-    State: 'static,
-    Self: Path<State, HashMap<Item::Id, Item>, SAFE>,
-    Item: MapItem + 'static,
+    State: 's,
+    Self: Path<'s, State, HashMap<Item::Id, Item>, SAFE>,
+    Item: MapItem + 's,
 {
-    fn lookup(self, id: Item::Id) -> impl Path<State, Item, false> {
+    fn lookup(self, id: Item::Id) -> impl Path<'s, State, Item, false> {
         MapLookup {
             path: self,
             id,
@@ -105,10 +114,10 @@ where
     }
 }
 
-impl<State, T, Item, const SAFE: bool> MapLookupExt<State, T, Item, SAFE> for T
+impl<'s, State, T, Item, const SAFE: bool> MapLookupExt<'s, State, T, Item, SAFE> for T
 where
-    State: 'static,
-    T: Path<State, HashMap<Item::Id, Item>, SAFE>,
-    Item: MapItem + 'static,
+    State: 's,
+    T: Path<'s, State, HashMap<Item::Id, Item>, SAFE>,
+    Item: MapItem + 's,
 {
 }

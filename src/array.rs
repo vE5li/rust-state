@@ -38,51 +38,59 @@ struct ArrayLookup<State, ArrayPath, Item, const N: usize, const SAFE: bool> {
 
 impl<State, ArrayPath, Item, const N: usize, const SAFE: bool> Clone for ArrayLookup<State, ArrayPath, Item, N, SAFE>
 where
-    ArrayPath: Path<State, [Item; N], SAFE>,
+    ArrayPath: Copy,
 {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<State, ArrayPath, Item, const N: usize, const SAFE: bool> Copy for ArrayLookup<State, ArrayPath, Item, N, SAFE> where
-    ArrayPath: Path<State, [Item; N], SAFE>
-{
-}
+impl<State, ArrayPath, Item, const N: usize, const SAFE: bool> Copy for ArrayLookup<State, ArrayPath, Item, N, SAFE> where ArrayPath: Copy {}
 
-impl<State, ArrayPath, Item, const N: usize, const SAFE: bool> Selector<State, Item, false> for ArrayLookup<State, ArrayPath, Item, N, SAFE>
+impl<'s, State, ArrayPath, Item, const N: usize, const SAFE: bool> Selector<'s, State, Item, false>
+    for ArrayLookup<State, ArrayPath, Item, N, SAFE>
 where
-    State: 'static,
-    ArrayPath: Path<State, [Item; N], SAFE>,
-    Item: 'static,
+    State: 's,
+    ArrayPath: Path<'s, State, [Item; N], SAFE>,
+    Item: 's,
 {
-    fn select<'a>(&'a self, state: &'a State) -> Option<&'a Item> {
+    fn select<'a>(&'a self, state: &'a State) -> Option<&'a Item>
+    where
+        's: 'a,
+    {
         self.follow(state)
     }
 }
 
-impl<State, ArrayPath, Item, const N: usize, const SAFE: bool> Path<State, Item, false> for ArrayLookup<State, ArrayPath, Item, N, SAFE>
+impl<'s, State, ArrayPath, Item, const N: usize, const SAFE: bool> Path<'s, State, Item, false>
+    for ArrayLookup<State, ArrayPath, Item, N, SAFE>
 where
-    State: 'static,
-    ArrayPath: Path<State, [Item; N], SAFE>,
-    Item: 'static,
+    State: 's,
+    ArrayPath: Path<'s, State, [Item; N], SAFE>,
+    Item: 's,
 {
-    fn follow<'a>(&self, state: &'a State) -> Option<&'a Item> {
+    fn follow<'a>(&self, state: &'a State) -> Option<&'a Item>
+    where
+        's: 'a,
+    {
         self.array_path.follow(state)?.get(self.index)
     }
 
-    fn follow_mut<'a>(&self, state: &'a mut State) -> Option<&'a mut Item> {
+    fn follow_mut<'a>(&self, state: &'a mut State) -> Option<&'a mut Item>
+    where
+        's: 'a,
+    {
         self.array_path.follow_mut(state)?.get_mut(self.index)
     }
 }
 
-pub trait ArrayLookupExt<State, T, Item, const N: usize, const SAFE: bool>
+pub trait ArrayLookupExt<'s, State, T, Item, const N: usize, const SAFE: bool>
 where
-    State: 'static,
-    Self: Path<State, [Item; N], SAFE>,
-    Item: 'static,
+    State: 's,
+    Self: Path<'s, State, [Item; N], SAFE>,
+    Item: 's,
 {
-    fn array_index(self, index: usize) -> impl Path<State, Item, false> {
+    fn array_index(self, index: usize) -> impl Path<'s, State, Item, false> {
         ArrayLookup {
             array_path: self,
             index,
@@ -91,10 +99,10 @@ where
     }
 }
 
-impl<State, T, Item, const N: usize, const SAFE: bool> ArrayLookupExt<State, T, Item, N, SAFE> for T
+impl<'s, State, T, Item, const N: usize, const SAFE: bool> ArrayLookupExt<'s, State, T, Item, N, SAFE> for T
 where
-    State: 'static,
-    T: Path<State, [Item; N], SAFE>,
-    Item: 'static,
+    State: 's,
+    T: Path<'s, State, [Item; N], SAFE>,
+    Item: 's,
 {
 }

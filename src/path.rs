@@ -20,12 +20,12 @@
 ///
 /// struct Uses<S>(S);
 ///
-/// impl<S: Selector<GlobalState, u32>> Uses<S> {
+/// impl<'s, S: Selector<'s, GlobalState, u32>> Uses<S> {
 ///     pub fn new(selector: S) -> Self {
 ///         Self(selector)
 ///     }
 ///
-///     pub fn do_work(&self, state: &State<GlobalState>) {
+///     pub fn do_work(&self, state: &State<'s, GlobalState>) {
 ///         let _: &u32 = state.get(&self.0);
 ///     }
 /// }
@@ -41,25 +41,32 @@
 ///
 /// As can be seen in the example above, the main purpose of [`Selector`] is to
 /// abstract over `T` and [`Path`]s that follow to a `T`.
-pub trait Selector<State, To: ?Sized, const SAFE: bool = true>: 'static {
-    fn select<'a>(&'a self, state: &'a State) -> Option<&'a To>;
+pub trait Selector<'s, State: 's, To: ?Sized, const SAFE: bool = true> {
+    fn select<'a>(&'a self, state: &'a State) -> Option<&'a To>
+    where
+        's: 'a;
 }
 
 /// Selector extension trait that allows selecting a safe selector to a `T`
 /// instead of an `Option<T>`.
 ///
 /// See [`Selector`] for more documentation on paths.
-pub trait SelectorExt<State, To: ?Sized> {
+pub trait SelectorExt<'s, State: 's, To: ?Sized> {
     /// Select the path and return a reference to its target.
-    fn select_safe<'a>(&'a self, state: &'a State) -> &'a To;
+    fn select_safe<'a>(&'a self, state: &'a State) -> &'a To
+    where
+        's: 'a;
 }
 
 // Blanket impl
-impl<T, State, To> SelectorExt<State, To> for T
+impl<'s, T: 's, State: 's, To> SelectorExt<'s, State, To> for T
 where
-    T: Selector<State, To>,
+    T: Selector<'s, State, To>,
 {
-    fn select_safe<'a>(&'a self, state: &'a State) -> &'a To {
+    fn select_safe<'a>(&'a self, state: &'a State) -> &'a To
+    where
+        's: 'a,
+    {
         self.select(state).unwrap()
     }
 }
@@ -72,11 +79,16 @@ where
 pub auto trait AutoImplSelector {}
 
 // Blanket implementation so that any `T` is a `Selector` for `T`.
-impl<State, T: 'static> Selector<State, T> for T
+impl<'s, State, T> Selector<'s, State, T> for T
 where
-    T: AutoImplSelector,
+    State: 's,
+    T: AutoImplSelector + 's,
 {
-    fn select<'a>(&'a self, _: &'a State) -> Option<&'a T> {
+    // FIX: Is this 's: 'a bound actually needed?
+    fn select<'a>(&'a self, _: &'a State) -> Option<&'a T>
+    where
+        's: 'a,
+    {
         Some(self)
     }
 }
@@ -104,7 +116,7 @@ where
 ///     number: u32,
 /// }
 ///
-/// fn takes_path<T>(_: impl Path<GlobalState, T>) {}
+/// fn takes_path<'s, T>(_: impl Path<'s, GlobalState, T>) {}
 ///
 /// takes_path::<GlobalState>(GlobalState::path());
 /// takes_path::<u32>(GlobalState::path().number());
@@ -132,36 +144,51 @@ where
 ///
 /// let path = GlobalState::path().generic();
 /// ```
-pub trait Path<State, To: ?Sized, const SAFE: bool = true>: Selector<State, To, SAFE> + Copy {
+pub trait Path<'s, State: 's, To: ?Sized, const SAFE: bool = true>: Selector<'s, State, To, SAFE> + Copy {
     /// Follow the path and try to return a reference to its target.
-    fn follow<'a>(&self, state: &'a State) -> Option<&'a To>;
+    fn follow<'a>(&self, state: &'a State) -> Option<&'a To>
+    where
+        's: 'a;
 
     /// Follow the path and try to return a mutable reference to its target.
-    fn follow_mut<'a>(&self, state: &'a mut State) -> Option<&'a mut To>;
+    fn follow_mut<'a>(&self, state: &'a mut State) -> Option<&'a mut To>
+    where
+        's: 'a;
 }
 
 /// Path extension trait that allows following a safe path to a `T` instead of
 /// an `Option<T>`.
 ///
 /// See [`Path`] for more documentation on paths.
-pub trait PathExt<State, To: ?Sized> {
+pub trait PathExt<'s, State: 's, To: ?Sized> {
     /// Follow the path and return a reference to its target.
-    fn follow_safe<'a>(&self, state: &'a State) -> &'a To;
+    fn follow_safe<'a>(&self, state: &'a State) -> &'a To
+    where
+        's: 'a;
 
     /// Follow the path and return a mutable reference to its target.
-    fn follow_mut_safe<'a>(&self, state: &'a mut State) -> &'a mut To;
+    fn follow_mut_safe<'a>(&self, state: &'a mut State) -> &'a mut To
+    where
+        's: 'a;
 }
 
 // Blanket impl
-impl<T, State, To> PathExt<State, To> for T
+impl<'s, T, State, To> PathExt<'s, State, To> for T
 where
-    T: Path<State, To>,
+    State: 's,
+    T: Path<'s, State, To>,
 {
-    fn follow_safe<'a>(&self, state: &'a State) -> &'a To {
+    fn follow_safe<'a>(&self, state: &'a State) -> &'a To
+    where
+        's: 'a,
+    {
         self.follow(state).unwrap()
     }
 
-    fn follow_mut_safe<'a>(&self, state: &'a mut State) -> &'a mut To {
+    fn follow_mut_safe<'a>(&self, state: &'a mut State) -> &'a mut To
+    where
+        's: 'a,
+    {
         self.follow_mut(state).unwrap()
     }
 }

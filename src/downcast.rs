@@ -48,47 +48,56 @@ struct DowncastPath<State, AnyPath, To, const SAFE: bool> {
 
 impl<State, AnyPath, To, const SAFE: bool> Clone for DowncastPath<State, AnyPath, To, SAFE>
 where
-    AnyPath: Path<State, Box<dyn Any>, SAFE>,
+    AnyPath: Copy,
 {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<State, AnyPath, To, const SAFE: bool> Copy for DowncastPath<State, AnyPath, To, SAFE> where AnyPath: Path<State, Box<dyn Any>, SAFE> {}
+impl<State, AnyPath, To, const SAFE: bool> Copy for DowncastPath<State, AnyPath, To, SAFE> where AnyPath: Copy {}
 
-impl<State, AnyPath, To, const SAFE: bool> Selector<State, To, false> for DowncastPath<State, AnyPath, To, SAFE>
+impl<'s, State, AnyPath, To, const SAFE: bool> Selector<'s, State, To, false> for DowncastPath<State, AnyPath, To, SAFE>
 where
-    State: 'static,
-    AnyPath: Path<State, Box<dyn Any>, SAFE>,
+    State: 's,
+    AnyPath: Path<'s, State, Box<dyn Any>, SAFE>,
     To: 'static,
 {
-    fn select<'a>(&'a self, state: &'a State) -> Option<&'a To> {
+    fn select<'a>(&'a self, state: &'a State) -> Option<&'a To>
+    where
+        's: 'a,
+    {
         self.follow(state)
     }
 }
 
-impl<State, AnyPath, To, const SAFE: bool> Path<State, To, false> for DowncastPath<State, AnyPath, To, SAFE>
+impl<'s, State, AnyPath, To, const SAFE: bool> Path<'s, State, To, false> for DowncastPath<State, AnyPath, To, SAFE>
 where
-    State: 'static,
-    AnyPath: Path<State, Box<dyn Any>, SAFE>,
+    State: 's,
+    AnyPath: Path<'s, State, Box<dyn Any>, SAFE>,
     To: 'static,
 {
-    fn follow<'a>(&self, state: &'a State) -> Option<&'a To> {
+    fn follow<'a>(&self, state: &'a State) -> Option<&'a To>
+    where
+        's: 'a,
+    {
         self.path.follow(state).and_then(|any| any.downcast_ref::<To>())
     }
 
-    fn follow_mut<'a>(&self, state: &'a mut State) -> Option<&'a mut To> {
+    fn follow_mut<'a>(&self, state: &'a mut State) -> Option<&'a mut To>
+    where
+        's: 'a,
+    {
         self.path.follow_mut(state).and_then(|any| any.downcast_mut::<To>())
     }
 }
 
-pub trait DowncastExt<State, AnyPath, const SAFE: bool>
+pub trait DowncastExt<'s, State, AnyPath, const SAFE: bool>
 where
-    State: 'static,
-    Self: Path<State, Box<dyn Any>, SAFE>,
+    State: 's,
+    Self: Path<'s, State, Box<dyn Any>, SAFE>,
 {
-    fn downcast<To: 'static>(self) -> impl Path<State, To, false> {
+    fn downcast<To: 'static>(self) -> impl Path<'s, State, To, false> {
         DowncastPath {
             path: self,
             _marker: PhantomData,
@@ -96,9 +105,9 @@ where
     }
 }
 
-impl<State, T, const SAFE: bool> DowncastExt<State, T, SAFE> for T
+impl<'s, State, T, const SAFE: bool> DowncastExt<'s, State, T, SAFE> for T
 where
-    State: 'static,
-    T: Path<State, Box<dyn Any>, SAFE>,
+    State: 's,
+    T: Path<'s, State, Box<dyn Any>, SAFE>,
 {
 }
